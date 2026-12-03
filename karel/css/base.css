@@ -1,0 +1,201 @@
+/* Fonts, colors, buttons and dialogs shared by all screens. */
+
+/* Baloo 2: headings and buttons. Nunito: text. JetBrains Mono: code.
+   Each font has two files: basic Latin and Latin Extended (ě š č ř ž ů …). */
+@font-face { font-family: 'Baloo 2'; font-style: normal; font-display: swap; font-weight: 400 800;
+  src: url(../fonts/baloo-2-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Baloo 2'; font-style: normal; font-display: swap; font-weight: 400 800;
+  src: url(../fonts/baloo-2-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Nunito'; font-style: normal; font-display: swap; font-weight: 200 1000;
+  src: url(../fonts/nunito-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Nunito'; font-style: normal; font-display: swap; font-weight: 200 1000;
+  src: url(../fonts/nunito-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-display: swap; font-weight: 100 800;
+  src: url(../fonts/jetbrains-mono-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-display: swap; font-weight: 100 800;
+  src: url(../fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  --font-ui: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: 'Baloo 2', 'Nunito', system-ui, sans-serif;
+  --font-code: 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', Consolas, monospace;
+
+  --ink: #1b2240;
+  --ink-soft: #5b6486;
+  --ink-faint: #8f97b5;
+  --paper: #fbfcff;
+  --paper-2: #f0f3fc;
+  --line: #dde3f3;
+
+  --green: #2ec66b;   --green-d: #1c9a4e;
+  --orange: #ff8a3d;  --orange-d: #dc6818;
+  --blue: #3d8bff;    --blue-d: #2263d6;
+  --red: #ff4d6d;     --red-d: #d42a4c;
+  --yellow: #ffcd38;  --yellow-d: #dfa400;
+  --purple: #8b5cf6;  --purple-d: #6a3fd6;
+  --grey: #e6eaf6;    --grey-d: #c2c9df;
+
+  /* Code colors. The same colors are used in the editor, in the handbook and
+     on the "Robot umí" chips. */
+  --code-bg: #171c33;
+  --code-bg-2: #1f2543;
+  --code-ink: #e9edff;
+  --code-kw: #ffb454;     /* opakuj, dokud, když, jinak, konec, příkaz */
+  --code-act: #74dfff;    /* krok, vlevo, vpravo, seber, skoč */
+  --code-sens: #a5e56a;   /* zeď, volno, díra, krystal, cíl, barvy */
+  --code-num: #ffd866;
+  --code-def: #cfa8ff;    /* commands made by the player */
+  --code-com: #7f89b6;
+
+  --radius: 18px;
+  --shadow: 0 10px 30px rgba(18, 26, 66, 0.22);
+  --panel-w: clamp(390px, 33vw, 470px);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-ui);
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: #12183a;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: var(--font-head); line-height: 1.15; margin: 0; }
+p { margin: 0 0 0.6em; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+#stage { position: fixed; inset: 0; }
+#stage .scene-canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+#overlays { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+#overlays > * { pointer-events: auto; }
+
+/* Inline code inside texts. */
+code, .code {
+  font-family: var(--font-code);
+  font-size: 0.9em;
+  font-weight: 600;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  padding: 0.1em 0.42em;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+/* Syntax colors. */
+.t-kw { color: var(--code-kw); }
+.t-act { color: var(--code-act); }
+.t-sens { color: var(--code-sens); }
+.t-num { color: var(--code-num); }
+.t-def { color: var(--code-def); }
+.t-com { color: var(--code-com); font-style: italic; }
+.t-unk { text-decoration: underline wavy #ff6b81; text-decoration-skip-ink: none; text-underline-offset: 3px; }
+.t-bad { color: #ff6b81; text-decoration: underline wavy #ff6b81; text-underline-offset: 3px; }
+/* Inside a sentence a word the language does not know is an example name, not a typo. */
+code .t-unk { color: var(--code-def); text-decoration: none; }
+
+/* ───────────────────────── buttons ───────────────────────── */
+
+.btn {
+  --c: var(--blue); --d: var(--blue-d);
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.45em;
+  font-family: var(--font-head); font-weight: 700; font-size: 19px; line-height: 1;
+  color: #fff; background: var(--c);
+  border: 0; border-radius: 15px; padding: 12px 20px 11px;
+  box-shadow: 0 5px 0 var(--d), 0 8px 14px rgba(18, 26, 66, 0.18);
+  cursor: pointer; user-select: none;
+  transition: transform 0.07s, box-shadow 0.07s, filter 0.15s;
+}
+.btn:hover { filter: brightness(1.07); }
+.btn:active, .btn.is-down { transform: translateY(4px); box-shadow: 0 1px 0 var(--d), 0 2px 5px rgba(18, 26, 66, 0.18); }
+.btn:focus-visible, .chip:focus-visible, .icon-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px var(--blue); }
+.btn[disabled] { filter: grayscale(0.7) opacity(0.55); cursor: not-allowed; }
+.btn svg { width: 1.1em; height: 1.1em; flex: none; }
+.btn.green { --c: var(--green); --d: var(--green-d); }
+.btn.orange { --c: var(--orange); --d: var(--orange-d); }
+.btn.red { --c: var(--red); --d: var(--red-d); }
+.btn.yellow { --c: var(--yellow); --d: var(--yellow-d); color: #4a3500; }
+.btn.purple { --c: var(--purple); --d: var(--purple-d); }
+.btn.plain { --c: var(--grey); --d: var(--grey-d); color: var(--ink); }
+.btn.big { font-size: 26px; padding: 16px 34px 15px; border-radius: 20px; }
+.btn.small { font-size: 16px; padding: 8px 13px 7px; border-radius: 12px; box-shadow: 0 4px 0 var(--d); }
+
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 46px; height: 46px; border-radius: 14px; border: 0;
+  background: rgba(255, 255, 255, 0.94); color: var(--ink);
+  box-shadow: 0 4px 0 rgba(18, 26, 66, 0.22), 0 6px 14px rgba(18, 26, 66, 0.18);
+  cursor: pointer; transition: transform 0.07s, box-shadow 0.07s;
+}
+.icon-btn:hover { background: #fff; }
+.icon-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(18, 26, 66, 0.22); }
+.icon-btn svg { width: 24px; height: 24px; }
+.icon-btn.is-off { color: var(--ink-faint); }
+
+.link-btn { background: none; border: 0; padding: 0; color: var(--blue-d); font-weight: 800; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ───────────────────────── dialogs ───────────────────────── */
+
+.modal-back {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 20px;
+  background: rgba(12, 16, 44, 0.62); backdrop-filter: blur(3px);
+  animation: fade-in 0.18s ease-out;
+}
+.modal {
+  width: min(560px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column;
+  background: var(--paper); border-radius: 26px; box-shadow: 0 24px 70px rgba(5, 8, 30, 0.5);
+  animation: pop-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+  overflow: hidden;
+}
+.modal.wide { width: min(760px, 100%); }
+.modal-head { padding: 22px 28px 0; display: flex; align-items: flex-start; gap: 14px; }
+.modal-head h2 { font-size: 30px; flex: 1; }
+.modal-tag { display: inline-block; font-family: var(--font-head); font-weight: 700; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; background: var(--orange); border-radius: 999px; padding: 3px 12px 2px; margin-bottom: 6px; }
+.modal-body { padding: 14px 28px 6px; overflow: auto; }
+.modal-foot { padding: 16px 28px 24px; display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
+.modal-close { position: absolute; }
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.86) translateY(14px); } }
+@keyframes float { 50% { transform: translateY(-7px); } }
+@keyframes pulse { 50% { transform: scale(1.06); } }
+@keyframes shake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+
+/* ───────────────────────── boot screen ───────────────────────── */
+
+.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: linear-gradient(#1b2463, #3a2b8a); color: #fff; transition: opacity 0.4s; }
+.boot.is-done { opacity: 0; pointer-events: none; }
+.boot-box { text-align: center; font-family: var(--font-head); font-size: 22px; max-width: 620px; padding: 24px; }
+.boot-box h1 { font-size: 30px; margin-bottom: 16px; }
+.boot-box pre { font-family: var(--font-code); font-size: 18px; background: rgba(0, 0, 0, 0.35); border-radius: 12px; padding: 12px 18px; display: inline-block; }
+.boot-robot { width: 86px; height: 66px; margin: 0 auto 18px; border-radius: 22px; background: #f6f8fc; position: relative; animation: float 1.4s ease-in-out infinite; box-shadow: inset 0 0 0 9px #f6f8fc, inset 0 0 0 40px #0e1320; }
+.boot-robot::before, .boot-robot::after { content: ''; position: absolute; top: 20px; width: 12px; height: 24px; border-radius: 6px; background: #63f1ff; box-shadow: 0 0 12px #63f1ff; }
+.boot-robot::before { left: 24px; }
+.boot-robot::after { right: 24px; }
+
+/* Stars used in many places. */
+.stars { display: inline-flex; gap: 2px; vertical-align: middle; }
+.stars svg { width: 1em; height: 1em; }
+.star-on { color: var(--yellow); }
+.star-off { color: #cfd5e8; }
+
+::selection { background: rgba(61, 139, 255, 0.35); }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: #c5cce3; border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #a9b2d0; background-clip: content-box; border: 3px solid transparent; }
+* { scrollbar-width: thin; scrollbar-color: #c5cce3 transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

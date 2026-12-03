@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robotí výprava</title>
+  <meta name="description" content="Programovací hra s robotem. Nauč se psát příkazy a doveď robota domů.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='14' width='48' height='36' rx='12' fill='%23f6f8fc' stroke='%23272c3a' stroke-width='3'/%3E%3Crect x='15' y='22' width='34' height='20' rx='6' fill='%230e1320'/%3E%3Crect x='21' y='26' width='7' height='12' rx='3' fill='%2363f1ff'/%3E%3Crect x='36' y='26' width='7' height='12' rx='3' fill='%2363f1ff'/%3E%3Ccircle cx='32' cy='7' r='5' fill='%23ff8a3d'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/baloo-2-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/game.css">
+  <link rel="stylesheet" href="css/screens.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- The 3D scene is drawn here. The screens are drawn over it. -->
+  <div id="stage"></div>
+  <div id="ui"></div>
+  <div id="overlays"></div>
+
+  <div id="boot" class="boot">
+    <div class="boot-box">
+      <div class="boot-robot"></div>
+      <p>Robot se probouzí…</p>
+    </div>
+  </div>
+
+  <noscript>
+    <p style="padding: 2rem; font-family: sans-serif">Hra potřebuje zapnutý JavaScript.</p>
+  </noscript>
+
+  <script type="module" src="js/main.js"></script>
+  <script>
+    // Opening index.html directly from the disk does not work, because browsers
+    // block JavaScript modules there. Tell the player what to do.
+    if (location.protocol === 'file:') {
+      document.getElementById('boot').innerHTML =
+        '<div class="boot-box"><h1>Hru je potřeba spustit přes webový server</h1>' +
+        '<p>Otevři terminál ve složce hry a napiš:</p>' +
+        '<pre>python3 -m http.server 8000</pre>' +
+        '<p>Potom v prohlížeči otevři adresu <b>http://localhost:8000</b></p></div>';
+    }
+  </script>
+</body>
+</html>
