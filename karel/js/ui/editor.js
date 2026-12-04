@@ -198,9 +198,11 @@ export class CodeEditor {
       const { before } = this.lineAtCursor();
       const indent = /^[ \t]*/.exec(before)[0];
       const w = words(before);
-      const opens = (OPENERS.has(w[0]) || w[0] === 'jinak') && w.at(-1) !== 'konec';
+      const hasOpener = w.some(word => OPENERS.has(word)) || w.includes('jinak');
+      const hasCloser = w.at(-1) === 'konec';
+      const opens = hasOpener && !hasCloser;
       this.replace(s, t, '\n' + indent + (opens ? INDENT : ''));
-      this.afterEdit();
+      this.formatCode();
       return;
     }
 
@@ -261,4 +263,30 @@ export class CodeEditor {
     if (want !== have) this.replace(start, start + have.length, want);
     this.input.setSelectionRange(start + want.length + text.trim().length, start + want.length + text.trim().length);
   }
+
+  // Auto-format all code: fix indentation based on block structure.
+  formatCode() {
+    const lines = this.input.value.split('\n');
+    let depth = 0;
+    const formatted = lines.map((line) => {
+      const content = line.trim();
+      if (!content) return '';
+      
+      const lineWords = words(line);
+      const startsWithCloser = lineWords[0] === 'konec' || lineWords[0] === 'jinak';
+      
+      if (startsWithCloser && depth > 0) depth--;
+      const result = INDENT.repeat(depth) + content;
+      
+      for (const w of lineWords) {
+        if (OPENERS.has(w)) depth++;
+        else if (w === 'konec' && !startsWithCloser) depth = Math.max(0, depth - 1);
+      }
+      return result;
+    });
+    this.input.value = formatted.join('\n');
+    this.refresh();
+    this.onChange(this.input.value);
+  }
 }
+

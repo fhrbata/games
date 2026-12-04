@@ -22,13 +22,16 @@ export const MAX_REPEAT = 999;
 
 /**
  * @param {string} source  program text
- * @param {{actions?: string[]}} options  actions = built-in commands allowed in this level (all when missing)
+ * @param {{actions?: string[], constructs?: string[]}} options
+ *   actions = built-in commands allowed in this level (all when missing)
+ *   constructs = language constructs allowed in this level (opakuj, dokud, kdyz, prikaz; all when missing)
  * @returns {{program: object|null, error: KarelError|null}}
  */
 export function parse(source, options = {}) {
   try {
     const allowed = options.actions ? new Set(options.actions.map(normalize)) : null;
-    return { program: new Parser(tokenize(source), allowed).program(), error: null };
+    const allowedConstructs = options.constructs ? new Set(options.constructs.map(normalize)) : null;
+    return { program: new Parser(tokenize(source), allowed, allowedConstructs).program(), error: null };
   } catch (e) {
     if (e instanceof KarelError) return { program: null, error: e };
     throw e;
@@ -42,10 +45,11 @@ const node = (type, tok, props) => ({ type, line: tok.line, col: tok.col, endCol
 const SENSOR_LIST = Object.values(SENSORS).slice(0, 5).map((s) => s.label).join(', ') + ' a barvy';
 
 class Parser {
-  constructor(tokens, allowedActions) {
+  constructor(tokens, allowedActions, allowedConstructs) {
     this.toks = tokens;
     this.i = 0;
     this.allowed = allowedActions;
+    this.allowedConstructs = allowedConstructs;
     this.defs = new Map();   // normalized name -> definition node
     this.count = 0;          // number of commands in the program (used for the star limit)
     // Names of all commands the player defines. Collected first, so a command
@@ -141,6 +145,10 @@ class Parser {
   }
 
   repeat(t) {
+    if (this.allowedConstructs && !this.allowedConstructs.has('opakuj')) {
+      throw new KarelError(`Slovo ${q(t.text)} robot ještě neovládá.`, t,
+        { code: 'construct-not-allowed', tip: 'Podívej se do seznamu „Robot umí".' });
+    }
     const n = this.peek();
     if (n?.type !== 'number') {
       throw new KarelError(`Za ${q(t.text)} napiš číslo, kolikrát se má opakovat.`, t,
@@ -159,6 +167,10 @@ class Parser {
   }
 
   whileLoop(t) {
+    if (this.allowedConstructs && !this.allowedConstructs.has('dokud')) {
+      throw new KarelError(`Slovo ${q(t.text)} robot ještě neovládá.`, t,
+        { code: 'construct-not-allowed', tip: 'Podívej se do seznamu „Robot umí".' });
+    }
     const cond = this.condition(t);
     this.count++;
     const { body, close } = this.block(t, ['konec']);
@@ -166,6 +178,10 @@ class Parser {
   }
 
   ifStatement(t) {
+    if (this.allowedConstructs && !this.allowedConstructs.has('kdyz')) {
+      throw new KarelError(`Slovo ${q(t.text)} robot ještě neovládá.`, t,
+        { code: 'construct-not-allowed', tip: 'Podívej se do seznamu „Robot umí".' });
+    }
     const cond = this.condition(t);
     this.count++;
     const first = this.block(t, ['konec', 'jinak']);
@@ -207,6 +223,10 @@ class Parser {
 
   definition() {
     const t = this.next();
+    if (this.allowedConstructs && !this.allowedConstructs.has('prikaz')) {
+      throw new KarelError(`Slovo ${q(t.text)} robot ještě neovládá.`, t,
+        { code: 'construct-not-allowed', tip: 'Podívej se do seznamu „Robot umí".' });
+    }
     const n = this.peek();
     if (n?.type !== 'word' || n.line !== t.line) {
       throw new KarelError(`Za ${q(t.text)} napiš jméno nového příkazu.`, t,

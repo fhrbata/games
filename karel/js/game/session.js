@@ -5,6 +5,7 @@ import { execute } from '../lang/interpreter.js';
 import { parse } from '../lang/parser.js';
 import { KarelError } from '../lang/errors.js';
 import { World } from './world.js';
+import { knownWords } from './levels.js';
 
 // A safety net. Endless programs are normally found earlier by the interpreter.
 export const MAX_ACTIONS = 2000;
@@ -71,7 +72,9 @@ export function countStars(level, { allCrystals, commands }) {
  *            stars?: number, commands?: number, allCrystals?: boolean, actions?: number}}
  */
 export function playLevel(level, source) {
-  const { program, error } = parse(source, { actions: level.actions });
+  const known = knownWords(level);
+  const constructs = ['opakuj', 'dokud', 'kdyz', 'prikaz'].filter((c) => known.includes(c));
+  const { program, error } = parse(source, { actions: level.actions, constructs });
   if (error) return { ok: false, error, code: error.code };
   if (level.maxCommands && program.count > level.maxCommands) {
     return { ok: false, code: 'toomany', commands: program.count };
