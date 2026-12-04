@@ -110,8 +110,8 @@ export class GameScreen {
             <span class="statusbar-gap"></span>
             <span class="state-label"></span>
             ${level.starter ? '<button class="link-btn starter-btn" data-act="starter">Vrátit původní program</button>' : ''}
+            <button class="link-btn" data-act="format">Formátovat</button>
           </div>
-          <div class="message" hidden></div>
           <div class="controls">
             <button class="btn green run" data-act="run"></button>
             <button class="btn step" data-act="step" title="Udělá jen jeden příkaz a počká">${icons.step}<span>Po jednom</span></button>
@@ -298,6 +298,7 @@ export class GameScreen {
       case 'lesson': this.pauseForOverlay(() => openLesson(this.level.lesson)); break;
       case 'sound': this.app.toggleSound(); this.updateSound(); break;
       case 'starter': this.restoreStarter(); break;
+      case 'format': this.editor.formatCode(); break;
       case 'chips': this.chipsOpen = !this.chipsOpen; this.foldChips(); break;
       default:
     }
