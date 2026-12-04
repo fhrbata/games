@@ -367,7 +367,9 @@ export class GameScreen {
 
   updateCount() {
     const { level } = this;
-    const { program } = parse(this.editor.value, { actions: level.actions });
+    const known = knownWords(level);
+    const constructs = ['opakuj', 'dokud', 'kdyz', 'prikaz'].filter((c) => known.includes(c));
+    const { program } = parse(this.editor.value, { actions: level.actions, constructs });
     const limit = level.maxCommands ?? null;
     const el_ = this.ui.count;
     if (!program) {
@@ -591,7 +593,9 @@ export class GameScreen {
     this.clearMessage();
     this.hideBubble();
     this.editor.clearMarks();
-    const { program, error } = parse(this.editor.value, { actions: level.actions });
+    const known = knownWords(level);
+    const constructs = ['opakuj', 'dokud', 'kdyz', 'prikaz'].filter((c) => known.includes(c));
+    const { program, error } = parse(this.editor.value, { actions: level.actions, constructs });
     if (error) { this.showSyntaxError(error); return; }
     if (level.maxCommands && program.count > level.maxCommands) {
       const t = failureText({ code: 'toomany' }, { level, commands: program.count });
