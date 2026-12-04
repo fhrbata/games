@@ -2,17 +2,23 @@
 //
 // The textarea has transparent text. The <pre> under it shows the same text with
 // syntax colors. Both use the same font and size, so the letters line up.
-// The editor also indents new lines and moves "konec" back to the left.
+//
+// The editor helps with indentation (the rules are in ../lang/indent.js):
+//   - Enter gives the new line the right indent. No other line moves.
+//   - When the player finishes typing "konec" or "jinak", the word moves to the indent
+//     of its block, and the lines inside the block are indented again.
+//   - formatCode() (the Formátovat button) indents the whole program.
+// All changes go through replace(), so Ctrl+Z still works.
 
 import { collectDefs, highlightLine } from '../lang/highlight.js';
 import { normalize } from '../lang/words.js';
+import { INDENT, blockLevels, enterIndent, indentOf, reindent } from '../lang/indent.js';
 
 const LINE = 27;   // height of one line in px (must match the CSS)
 const PAD = 12;    // padding above the first line in px
-const INDENT = '  ';
-const OPENERS = new Set(['opakuj', 'dokud', 'kdyz', 'prikaz']);
 
-const words = (line) => line.replace(/#.*|\/\/.*/, '').trim().split(/\s+/).filter(Boolean).map(normalize);
+// Where line `row` starts in a text split into lines.
+const lineOffset = (lines, row) => lines.slice(0, row).reduce((sum, l) => sum + l.length + 1, 0);
 
 export class CodeEditor {
   /**
@@ -45,8 +51,9 @@ export class CodeEditor {
     this.execLine = null;
     this.errorLine = null;
     this.lineCount = 0;
+    this.editing = false;    // true while the editor itself changes the text
 
-    this.input.addEventListener('input', () => { this.autoDedent(); this.refresh(); this.onChange(this.value); });
+    this.input.addEventListener('input', (e) => this.onInput(e));
     this.input.addEventListener('scroll', () => this.syncScroll());
     this.input.addEventListener('keydown', (e) => this.onKey(e));
     this.refresh();
@@ -162,15 +169,17 @@ export class CodeEditor {
   replace(start, end, text) {
     this.input.focus({ preventScroll: true });
     this.input.setSelectionRange(start, end);
+    const was = this.editing;
+    this.editing = true;
     let ok = false;
-    try { ok = document.execCommand('insertText', false, text); } catch { /* not supported */ }
+    try { ok = document.execCommand('insertText', false, text); } catch { /* not supported */ } finally { this.editing = was; }
     if (!ok) this.input.setRangeText(text, start, end, 'end');
   }
 
   /** Replaces the text between two columns of a line (used by the quick fix of a typo). */
   replaceInLine(line, col, endCol, text) {
     const lines = this.value.split('\n');
-    const offset = lines.slice(0, line - 1).reduce((sum, l) => sum + l.length + 1, 0);
+    const offset = lineOffset(lines, line - 1);
     this.replace(offset + col, offset + endCol, text);
     this.refresh();
     this.onChange(this.value);
@@ -185,6 +194,13 @@ export class CodeEditor {
     return { pos, start, end, text: this.value.slice(start, end), before: this.value.slice(start, pos) };
   }
 
+  onInput(e) {
+    // Only typing of the player moves "konec". Not undo, and not the changes the editor makes itself.
+    if (!this.editing && e.inputType === 'insertText') this.autoDedent();
+    this.refresh();
+    this.onChange(this.value);
+  }
+
   onKey(e) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.onRun(); return; }
     if (this.input.readOnly) {
@@ -195,14 +211,14 @@ export class CodeEditor {
 
     if (e.key === 'Enter' && !e.shiftKey && !e.altKey) {
       e.preventDefault();
-      const { before } = this.lineAtCursor();
-      const indent = /^[ \t]*/.exec(before)[0];
-      const w = words(before);
-      const hasOpener = w.some(word => OPENERS.has(word)) || w.includes('jinak');
-      const hasCloser = w.at(-1) === 'konec';
-      const opens = hasOpener && !hasCloser;
-      this.replace(s, t, '\n' + indent + (opens ? INDENT : ''));
-      this.formatCode();
+      const text = this.value;
+      // The rest of the line moves to the new line, without the spaces in front of it.
+      let to = t;
+      while (text[to] === ' ' || text[to] === '\t') to++;
+      let lineEnd = text.indexOf('\n', to);
+      if (lineEnd < 0) lineEnd = text.length;
+      this.replace(s, to, '\n' + enterIndent(text.slice(0, s), text.slice(to, lineEnd)));
+      this.afterEdit();
       return;
     }
 
@@ -240,53 +256,46 @@ export class CodeEditor {
     this.reveal(line);
   }
 
-  // When the player finishes typing "konec" or "jinak", move the word to the
-  // indentation of the block it closes.
+  // When the player finishes typing "konec" or "jinak", the word moves to the indent of the
+  // line that opened the block. The lines inside the block are indented again, so commands
+  // that the player wrapped in a new block move in.
   autoDedent() {
     if (this.input.selectionStart !== this.input.selectionEnd) return;
     const { pos, start, end, text } = this.lineAtCursor();
     if (pos !== end) return;
     const word = normalize(text.trim());
     if (word !== 'konec' && word !== 'jinak') return;
-    // Find the block that is open at this line.
-    const stack = [];
-    for (const line of this.value.slice(0, start).split('\n')) {
-      const indent = /^[ \t]*/.exec(line)[0];
-      for (const w of words(line)) {
-        if (OPENERS.has(w)) stack.push(indent);
-        else if (w === 'konec') stack.pop();
-      }
-    }
-    if (!stack.length) return;
-    const want = stack.at(-1);
-    const have = /^[ \t]*/.exec(text)[0];
-    if (want !== have) this.replace(start, start + have.length, want);
-    this.input.setSelectionRange(start + want.length + text.trim().length, start + want.length + text.trim().length);
+    const above = start ? this.value.slice(0, start - 1).split('\n') : [];
+    const opener = blockLevels(above).stack.at(-1);
+    if (!opener) return;
+    const from = lineOffset(above, opener.line + 1);
+    const lines = [...above.slice(opener.line + 1), text];
+    const fixed = reindent(lines, { base: opener.indent, stack: [{ word: opener.word }] }).join('\n');
+    if (fixed !== this.value.slice(from, end)) this.replace(from, end, fixed);
+    this.input.setSelectionRange(from + fixed.length, from + fixed.length);
   }
 
-  // Auto-format all code: fix indentation based on block structure.
+  /** Indents the whole program by the block rules. The cursor stays at the same letter. */
   formatCode() {
-    const lines = this.input.value.split('\n');
-    let depth = 0;
-    const formatted = lines.map((line) => {
-      const content = line.trim();
-      if (!content) return '';
-      
-      const lineWords = words(line);
-      const startsWithCloser = lineWords[0] === 'konec' || lineWords[0] === 'jinak';
-      
-      if (startsWithCloser && depth > 0) depth--;
-      const result = INDENT.repeat(depth) + content;
-      
-      for (const w of lineWords) {
-        if (OPENERS.has(w)) depth++;
-        else if (w === 'konec' && !startsWithCloser) depth = Math.max(0, depth - 1);
-      }
-      return result;
-    });
-    this.input.value = formatted.join('\n');
-    this.refresh();
-    this.onChange(this.input.value);
+    if (this.input.readOnly) { this.onLocked(); return; }
+    const text = this.value;
+    const lines = text.split('\n');
+    const caret = this.input.selectionStart;
+    const row = text.slice(0, caret).split('\n').length - 1;
+    const col = caret - lineOffset(lines, row);
+    const fixed = reindent(lines, { keep: row });
+    // Replace only the lines that change.
+    let a = 0;
+    while (a < lines.length && lines[a] === fixed[a]) a++;
+    if (a === lines.length) { this.focus(); return; }
+    let b = lines.length - 1;
+    while (lines[b] === fixed[b]) b--;
+    this.replace(lineOffset(lines, a), lineOffset(lines, b) + lines[b].length, fixed.slice(a, b + 1).join('\n'));
+    // In the indentation the cursor goes to the first letter of the line.
+    const had = indentOf(lines[row]).length;
+    const has = indentOf(fixed[row]).length;
+    const pos = lineOffset(fixed, row) + Math.min(fixed[row].length, Math.max(has, col - had + has));
+    this.input.setSelectionRange(pos, pos);
+    this.afterEdit();
   }
 }
-

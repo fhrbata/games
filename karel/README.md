@@ -84,6 +84,7 @@ js/lang/              the language
   parser.js             tokens -> tree, Czech error messages
   interpreter.js        runs the tree step by step, finds endless loops
   highlight.js          syntax colors
+  indent.js             indentation rules for the editor
 js/game/              the game without graphics
   world.js              map format and rules of all commands
   session.js            runs a program in a world, counts stars

@@ -37,6 +37,7 @@ export const MANUAL = [
         ['**Na start**', 'Vrátí robota na začátek.'],
         ['**Rychlost**', 'Nastaví, jak rychle robot jede.'],
         ['**Nápověda**', 'Poradí, když nevíš jak dál.'],
+        ['**Formátovat**', 'Srovná mezery na začátku řádků.'],
       ] },
       { tip: 'Program spustíš i z klávesnice: **Ctrl + Enter**.' },
       { h: 'Hvězdy' },
