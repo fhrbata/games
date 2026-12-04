@@ -112,6 +112,7 @@ export class GameScreen {
             ${level.starter ? '<button class="link-btn starter-btn" data-act="starter">Vrátit původní program</button>' : ''}
             <button class="link-btn" data-act="format">Formátovat</button>
           </div>
+          <div class="message" hidden></div>
           <div class="controls">
             <button class="btn green run" data-act="run"></button>
             <button class="btn step" data-act="step" title="Udělá jen jeden příkaz a počká">${icons.step}<span>Po jednom</span></button>
