@@ -45,6 +45,7 @@ export const MANUAL = [
       { h: 'Jak se píše' },
       { p: 'Na velkých a malých písmenech nezáleží. Háčky a čárky psát nemusíš: `když` je totéž jako `kdyz`.' },
       { p: 'Mezery na začátku řádku jsou jen pro přehlednost. Editor je dělá sám.' },
+      { p: 'Když začneš psát slovo, editor ti nabídne slova, která se tam hodí. Slovo vybereš šipkami a potvrdíš klávesou **Tab** nebo **Enter**.' },
       { h: 'Pohled na svět' },
       { p: 'Táhni myší po obrázku a otočíš si pohled. Kolečkem myši si svět přiblížíš.' },
     ],

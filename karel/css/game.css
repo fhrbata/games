@@ -151,6 +151,26 @@ body[data-mode="game"] #stage { right: var(--panel-w); }
 .ed-badge[data-kind="no"] { background: #7a3350; color: #ffd3de; }
 .ed-badge.is-new { animation: pop-in 0.18s ease-out; }
 
+/* The list of words that fit where the player types. */
+.ed-complete {
+  position: fixed; left: 0; top: 0; z-index: 60; min-width: 170px; max-width: 300px; padding: 4px;
+  background: var(--code-bg-2); border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(5, 8, 30, 0.45), 0 0 0 2px #313a6a;
+  animation: fade-in 0.1s;
+}
+.ed-complete-list { position: relative; max-height: 180px; overflow-y: auto; }
+.ed-complete-item {
+  display: flex; align-items: center; gap: 12px; padding: 0 8px; border-radius: 8px; cursor: pointer;
+  font-family: var(--font-code); font-weight: 500; font-size: 17px; line-height: 30px; white-space: nowrap;
+}
+.ed-complete-item b { font-weight: 800; }
+.ed-complete-item.is-on { background: #3a4580; }
+.ed-complete-item kbd {
+  margin-left: auto; font-family: var(--font-head); font-weight: 700; font-size: 11.5px; line-height: 1;
+  color: #c8cff5; border: 1px solid #6570a0; border-radius: 5px; padding: 3px 5px 2px;
+}
+.ed-complete-desc { margin-top: 4px; padding: 6px 8px 4px; border-top: 1px solid #313a6a; color: #b9c0e6; font-size: 14px; line-height: 1.35; }
+
 .statusbar { display: flex; align-items: center; padding: 0 4px; font-size: 14.5px; font-weight: 800; color: var(--ink-soft); min-height: 20px; }
 .statusbar-gap { flex: 1; }
 .count b { color: var(--ink); font-size: 16px; }

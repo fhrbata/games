@@ -6,7 +6,7 @@ It is based on the idea of Robot Karel, but it is a game with levels, stars and 
 
 - 35 levels in 5 worlds (meadow, desert, ice, volcano, space)
 - 3D view made with three.js
-- a code editor with syntax colors, auto indent and Czech error messages
+- a code editor with syntax colors, auto indent, word completion and Czech error messages
 - a handbook of the language inside the game (button "Příručka"), with animated examples
 - a guided tutorial in the first level and a lesson card for every new word
 
@@ -85,6 +85,7 @@ js/lang/              the language
   interpreter.js        runs the tree step by step, finds endless loops
   highlight.js          syntax colors
   indent.js             indentation rules for the editor
+  complete.js           which words the editor offers while typing
 js/game/              the game without graphics
   world.js              map format and rules of all commands
   session.js            runs a program in a world, counts stars

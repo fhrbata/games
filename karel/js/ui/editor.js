@@ -8,28 +8,42 @@
 //   - When the player finishes typing "konec" or "jinak", the word moves to the indent
 //     of its block, and the lines inside the block are indented again.
 //   - formatCode() (the Formátovat button) indents the whole program.
+// While the player types a word, a list shows the words that fit there
+// (the rules are in ../lang/complete.js).
 // All changes go through replace(), so Ctrl+Z still works.
 
 import { collectDefs, highlightLine } from '../lang/highlight.js';
 import { normalize } from '../lang/words.js';
 import { INDENT, blockLevels, enterIndent, indentOf, reindent } from '../lang/indent.js';
+import { NEEDS_MORE, completions } from '../lang/complete.js';
 
 const LINE = 27;   // height of one line in px (must match the CSS)
 const PAD = 12;    // padding above the first line in px
 
+// Input events made by typing. Only these open the word list.
+const TYPING = new Set(['insertText', 'insertCompositionText', 'insertFromComposition', 'insertReplacementText']);
+// Keys that move the cursor. They close the word list.
+const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+
+const escapeHtml = (text) => text.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+// Width of a text in characters. A tab ends at the next multiple of 2 (tab-size in the CSS).
+const columns = (text) => [...text].reduce((c, ch) => (ch === '\t' ? c + 2 - (c % 2) : c + 1), 0);
 // Where line `row` starts in a text split into lines.
 const lineOffset = (lines, row) => lines.slice(0, row).reduce((sum, l) => sum + l.length + 1, 0);
 
 export class CodeEditor {
   /**
    * @param {HTMLElement} parent
-   * @param {{onChange?: (value: string) => void, onRun?: () => void, onLocked?: () => void, placeholder?: string}} options
-   *   onLocked is called when the player tries to type while the editor is read-only
+   * @param {{onChange?: (value: string) => void, onRun?: () => void, onLocked?: () => void, placeholder?: string,
+   *          words?: {norm: string, label: string, kind: string, desc?: string}[]}} options
+   *   onLocked is called when the player tries to type while the editor is read-only.
+   *   words = the words the robot knows. The word list offers them (see completions() in ../lang/complete.js).
    */
-  constructor(parent, { onChange = () => {}, onRun = () => {}, onLocked = () => {}, placeholder = '' } = {}) {
+  constructor(parent, { onChange = () => {}, onRun = () => {}, onLocked = () => {}, placeholder = '', words = [] } = {}) {
     this.onChange = onChange;
     this.onRun = onRun;
     this.onLocked = onLocked;
+    this.words = words;
     this.root = document.createElement('div');
     this.root.className = 'editor';
     this.root.innerHTML = `
@@ -38,7 +52,8 @@ export class CodeEditor {
         <div class="ed-marks" aria-hidden="true"><div class="ed-line ed-exec" hidden></div><div class="ed-line ed-error" hidden></div></div>
         <pre class="ed-hl" aria-hidden="true"></pre>
         <textarea class="ed-input" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Program pro robota"></textarea>
-      </div>`;
+      </div>
+      <div class="ed-complete" role="listbox" aria-label="Slova, která se sem hodí" hidden></div>`;
     parent.append(this.root);
     this.gutter = this.root.querySelector('.ed-gutter');
     this.marks = this.root.querySelector('.ed-marks');
@@ -46,21 +61,31 @@ export class CodeEditor {
     this.errorBar = this.root.querySelector('.ed-error');
     this.pre = this.root.querySelector('.ed-hl');
     this.input = this.root.querySelector('.ed-input');
+    this.popup = this.root.querySelector('.ed-complete');
     this.input.placeholder = placeholder;
     this.badges = new Map(); // line -> element
     this.execLine = null;
     this.errorLine = null;
     this.lineCount = 0;
     this.editing = false;    // true while the editor itself changes the text
+    this.comp = null;        // the open word list: {start, prefix, items, sel, moved}
 
     this.input.addEventListener('input', (e) => this.onInput(e));
-    this.input.addEventListener('scroll', () => this.syncScroll());
+    this.input.addEventListener('scroll', () => { this.syncScroll(); this.placeCompletion(); });
     this.input.addEventListener('keydown', (e) => this.onKey(e));
+    this.input.addEventListener('blur', () => this.closeCompletion());
+    this.input.addEventListener('pointerdown', () => this.closeCompletion());
+    this.popup.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); // keep the focus in the textarea
+      const item = e.target.closest('[data-i]');
+      if (item) this.acceptCompletion(Number(item.dataset.i));
+    });
     this.refresh();
   }
 
   get value() { return this.input.value; }
   set value(text) {
+    this.closeCompletion();
     this.input.value = text;
     this.input.scrollTop = 0;
     this.refresh();
@@ -71,6 +96,7 @@ export class CodeEditor {
   setReadOnly(on) {
     this.input.readOnly = on;
     this.root.classList.toggle('is-locked', on);
+    if (on) this.closeCompletion();
   }
 
   // ───────────────────────── drawing ─────────────────────────
@@ -199,9 +225,13 @@ export class CodeEditor {
     if (!this.editing && e.inputType === 'insertText') this.autoDedent();
     this.refresh();
     this.onChange(this.value);
+    if (this.editing) return;
+    if (TYPING.has(e.inputType) || (e.inputType === 'deleteContentBackward' && this.comp)) this.openCompletion();
+    else this.closeCompletion();
   }
 
   onKey(e) {
+    if (this.comp && this.completionKey(e)) return;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.onRun(); return; }
     if (this.input.readOnly) {
       if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter' || e.key === 'Delete') this.onLocked();
@@ -278,6 +308,7 @@ export class CodeEditor {
   /** Indents the whole program by the block rules. The cursor stays at the same letter. */
   formatCode() {
     if (this.input.readOnly) { this.onLocked(); return; }
+    this.closeCompletion();
     const text = this.value;
     const lines = text.split('\n');
     const caret = this.input.selectionStart;
@@ -297,5 +328,123 @@ export class CodeEditor {
     const pos = lineOffset(fixed, row) + Math.min(fixed[row].length, Math.max(has, col - had + has));
     this.input.setSelectionRange(pos, pos);
     this.afterEdit();
+  }
+
+  // ───────────────────────── word list ─────────────────────────
+
+  // Opens the list of words that fit at the cursor, or updates it.
+  openCompletion() {
+    const { selectionStart: pos, selectionEnd } = this.input;
+    const found = this.input.readOnly || pos !== selectionEnd ? null : completions(this.value, pos, this.words);
+    if (!found?.items.length) { this.closeCompletion(); return; }
+    // The selected word stays selected while it is in the list.
+    const old = this.comp;
+    const keep = old ? found.items.findIndex((w) => w.norm === old.items[old.sel]?.norm) : -1;
+    this.comp = { ...found, sel: Math.max(0, keep), moved: Boolean(old?.moved && keep >= 0) };
+    this.drawCompletion();
+  }
+
+  closeCompletion() {
+    if (!this.comp) return;
+    this.comp = null;
+    this.popup.hidden = true;
+    this.popup.replaceChildren();
+  }
+
+  drawCompletion() {
+    const { items, sel, prefix } = this.comp;
+    const n = prefix.length;
+    const rows = items.map((w, i) => `
+      <div class="ed-complete-item${i === sel ? ' is-on' : ''}" data-i="${i}" role="option" aria-selected="${i === sel}">
+        <span class="t-${w.kind}"><b>${escapeHtml(w.label.slice(0, n))}</b>${escapeHtml(w.label.slice(n))}</span>${i === sel ? '<kbd>Tab</kbd>' : ''}
+      </div>`).join('');
+    const desc = items[sel]?.desc;
+    this.popup.innerHTML = `<div class="ed-complete-list">${rows}</div>${desc ? `<div class="ed-complete-desc">${escapeHtml(desc)}</div>` : ''}`;
+    this.popup.hidden = false;
+    // Scroll the list so that the selected word is visible.
+    const list = this.popup.firstElementChild;
+    const on = list.children[sel];
+    if (on.offsetTop < list.scrollTop) list.scrollTop = on.offsetTop;
+    else if (on.offsetTop + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = on.offsetTop + on.offsetHeight - list.clientHeight;
+    this.placeCompletion();
+  }
+
+  // Puts the list under the word that the player types. Above it when there is no room below.
+  placeCompletion() {
+    if (!this.comp) return;
+    const style = getComputedStyle(this.input);
+    const box = this.input.getBoundingClientRect();
+    const lineStart = this.value.lastIndexOf('\n', this.comp.start - 1) + 1;
+    const row = this.value.slice(0, lineStart).split('\n').length - 1;
+    const x = box.left + parseFloat(style.paddingLeft) + columns(this.value.slice(lineStart, this.comp.start)) * this.charWidth() - this.input.scrollLeft;
+    const top = box.top + parseFloat(style.paddingTop) + row * LINE - this.input.scrollTop;
+    const pop = this.popup;
+    // Line up the words in the list with the word in the editor.
+    const word = pop.querySelector('.ed-complete-item span');
+    const dx = word ? word.getBoundingClientRect().left - pop.getBoundingClientRect().left : 0;
+    const below = top + LINE + 3;
+    const y = below + pop.offsetHeight > window.innerHeight - 8 ? top - pop.offsetHeight - 3 : below;
+    pop.style.left = `${Math.round(Math.max(8, Math.min(x - dx, window.innerWidth - pop.offsetWidth - 8)))}px`;
+    pop.style.top = `${Math.round(Math.max(8, y))}px`;
+  }
+
+  // Width of one character of the code font in px.
+  charWidth() {
+    if (!this.cw) {
+      const probe = document.createElement('span');
+      probe.textContent = 'x'.repeat(50);
+      this.pre.append(probe);
+      this.cw = probe.getBoundingClientRect().width / 50;
+      probe.remove();
+    }
+    return this.cw;
+  }
+
+  // Keys for the word list. Returns true when the key was used.
+  completionKey(e) {
+    const c = this.comp;
+    if (e.ctrlKey || e.metaKey || e.altKey) { this.closeCompletion(); return false; }
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        c.sel = (c.sel + (e.key === 'ArrowDown' ? 1 : -1) + c.items.length) % c.items.length;
+        c.moved = true;
+        this.drawCompletion();
+        break;
+      case 'Tab':
+        if (e.shiftKey) { this.closeCompletion(); return false; }
+        this.acceptCompletion();
+        break;
+      case 'Enter':
+        // With no typed letters Enter makes a new line, unless the player chose a word with the arrows.
+        if (e.shiftKey || (!c.prefix && !c.moved)) { this.closeCompletion(); return false; }
+        this.acceptCompletion();
+        break;
+      case 'Escape':
+        this.closeCompletion();
+        break;
+      default:
+        if (MOVES.has(e.key)) this.closeCompletion();
+        return false;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
+  // Writes the chosen word in place of the typed letters.
+  acceptCompletion(i = this.comp?.sel) {
+    const word = this.comp?.items[i];
+    if (!word) return;
+    const { start } = this.comp;
+    const pos = this.input.selectionStart;
+    // After opakuj, dokud, když, je, není and příkaz something follows on the same line.
+    const space = NEEDS_MORE.has(word.norm) && this.value[pos] !== ' ' ? ' ' : '';
+    this.closeCompletion();
+    this.replace(start, pos, word.label + space);
+    this.autoDedent();
+    this.afterEdit();
+    // After dokud, když, je and není the list shows what can follow.
+    if (space) this.openCompletion();
   }
 }

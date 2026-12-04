@@ -1,9 +1,11 @@
-// Tests of the editor rules: indentation.
+// Tests of the editor rules: indentation and word completion.
 // Run with: npm test   (or: node --test tests/*.test.js)
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blockLevels, enterIndent, lineWords, reindent } from '../js/lang/indent.js';
+import { completions, definedCommands } from '../js/lang/complete.js';
+import { labelOf } from '../js/lang/words.js';
 
 const levels = (text) => blockLevels(text.split('\n')).levels;
 
@@ -68,3 +70,76 @@ test('enterIndent: one level less when konec moves to the new line', () => {
   assert.equal(enterIndent('opakuj 3 krok', 'konec'), '');
 });
 
+// ───────────────────────── completion ─────────────────────────
+
+const W = (norm, kind) => ({ norm, label: labelOf(norm), kind });
+const ALL = [
+  W('krok', 'act'), W('vlevo', 'act'), W('vpravo', 'act'), W('seber', 'act'), W('skoc', 'act'),
+  W('opakuj', 'kw'), W('dokud', 'kw'), W('kdyz', 'kw'), W('jinak', 'kw'), W('prikaz', 'kw'), W('konec', 'kw'),
+  W('je', 'kw'), W('neni', 'kw'), W('zed', 'sens'), W('volno', 'sens'), W('krat', 'kw'),
+];
+// "|" marks the cursor.
+const offer = (text, words = ALL) => completions(text.replace('|', ''), text.indexOf('|'), words).items.map((w) => w.label);
+
+test('completion offers words that start with the typed letters', () => {
+  assert.deepEqual(offer('kr|'), ['krok']);
+  assert.deepEqual(offer('k|'), ['krok', 'když']);
+  assert.deepEqual(offer('v|'), ['vlevo', 'vpravo']);
+  assert.deepEqual(offer('KR|'), ['krok']);
+  assert.deepEqual(offer('kd|'), ['když']);
+});
+
+test('completion offers only the words of the level', () => {
+  assert.deepEqual(offer('k|', [W('krok', 'act')]), ['krok']);
+  assert.deepEqual(offer('v|', [W('krok', 'act')]), []);
+});
+
+test('completion offers nothing for a finished word, a number, a comment or inside a word', () => {
+  assert.deepEqual(offer('krok|'), []);
+  assert.deepEqual(offer('kdyz|'), []);
+  assert.deepEqual(offer('opakuj 3|'), []);
+  assert.deepEqual(offer('# kr|'), []);
+  assert.deepEqual(offer('krok // k|'), []);
+  assert.deepEqual(offer('k|rok'), []);
+  assert.deepEqual(offer('|'), []);
+  assert.deepEqual(offer('krok |'), []);
+});
+
+test('completion: konec and jinak only inside a block, příkaz only outside', () => {
+  assert.deepEqual(offer('opakuj 2\n  k|'), ['krok', 'když', 'konec']);
+  assert.deepEqual(offer('kdyz je zed\n  vlevo\nj|'), ['jinak']);
+  assert.deepEqual(offer('opakuj 2\n  j|'), []);
+  assert.deepEqual(offer('kdyz je zed\n  vlevo\njinak\n  j|'), []);
+  assert.deepEqual(offer('p|'), ['příkaz']);
+  assert.deepEqual(offer('opakuj 2\n  p|'), []);
+});
+
+test('completion: after dokud and když comes a condition', () => {
+  assert.deepEqual(offer('dokud |'), ['je', 'není', 'zeď', 'volno']);
+  assert.deepEqual(offer('dokud n|'), ['není']);
+  assert.deepEqual(offer('dokud není |'), ['zeď', 'volno']);
+  assert.deepEqual(offer('když je z|'), ['zeď']);
+});
+
+test('completion: nothing after opakuj and příkaz, krát after the number', () => {
+  assert.deepEqual(offer('opakuj |'), []);
+  assert.deepEqual(offer('opakuj 3 k|'), ['krát', 'krok', 'když', 'konec']);
+  assert.deepEqual(offer('příkaz |'), []);
+  assert.deepEqual(offer('příkaz ot|'), []);
+});
+
+test('completion offers the commands of the player as written', () => {
+  assert.deepEqual(offer('příkaz Otočka\n  vlevo\n  vlevo\nkonec\not|'), ['Otočka']);
+  assert.deepEqual(offer('příkaz skok2\nkonec\nsk|'), ['skoč', 'skok2']);
+});
+
+test('completion tells where the typed word starts', () => {
+  const r = completions('krok\n  vl', 9, ALL);
+  assert.equal(r.start, 7);
+  assert.equal(r.prefix, 'vl');
+});
+
+test('definedCommands skips names the robot already knows', () => {
+  assert.deepEqual(definedCommands('příkaz krok\nkonec\npříkaz zvedni\nkonec'), []);
+  assert.deepEqual(definedCommands('příkaz a\nkonec\npříkaz a\nkonec').map((d) => d.label), ['a']);
+});

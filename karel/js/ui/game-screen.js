@@ -141,6 +141,7 @@ export class GameScreen {
       onRun: () => this.pressRun(),
       onLocked: () => this.nudgeReset(),
       placeholder: 'Sem napiš program pro robota…',
+      words: this.completionWords(),
     });
     this.editor.value = app.progress.code(level.id) ?? level.starter ?? '';
 
@@ -174,12 +175,11 @@ export class GameScreen {
     this.root.remove();
   }
 
-  // The chips that show which words the robot knows in this level.
-  buildChips() {
+  // The words the robot knows in this level, as [word, kind] in the order of the "Robot umí" list.
+  knownList() {
     const level = this.level;
     const known = new Set(knownWords(level));
     const allowed = new Set(level.actions);
-    const fresh = new Set(level.teaches ?? []);
     const list = [];
     for (const w of Object.keys(ACTIONS)) if (allowed.has(w) && (known.has(w) || level.sandbox)) list.push([w, 'act']);
     const blocks = ['opakuj', 'dokud', 'kdyz', 'jinak', 'prikaz'].filter((w) => known.has(w));
@@ -187,6 +187,20 @@ export class GameScreen {
     if (blocks.length) list.push(['konec', 'kw']);
     if (known.has('dokud') || known.has('kdyz')) list.push(['je', 'kw'], ['neni', 'kw']);
     for (const w of Object.keys(SENSORS)) if (known.has(w)) list.push([w, 'sens']);
+    return list;
+  }
+
+  // The words that the editor offers while the player types: the "Robot umí" list, and "krát" for "opakuj".
+  completionWords() {
+    const list = this.knownList();
+    if (list.some(([w]) => w === 'opakuj')) list.push(['krat', 'kw']);
+    return list.map(([w, kind]) => ({ norm: w, label: labelOf(w), kind, desc: (ACTIONS[w] ?? KEYWORDS[w] ?? SENSORS[w]).desc }));
+  }
+
+  // The chips that show which words the robot knows in this level.
+  buildChips() {
+    const fresh = new Set(this.level.teaches ?? []);
+    const list = this.knownList();
     const justLearned = (w) => fresh.has(w) || (w === 'konec' && fresh.has('opakuj')) || ((w === 'je' || w === 'neni') && fresh.has('dokud'));
     // New words go first, so they are seen even when the list is folded.
     list.sort((a, b) => Number(justLearned(b[0])) - Number(justLearned(a[0])));
