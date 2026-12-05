@@ -19,8 +19,9 @@ import { openEnding } from './ending.js';
 import { worldArt } from './art.js';
 import { sfx } from '../audio.js';
 
-// Seconds for one step of the robot: slow, normal, fast.
-const SPEEDS = [0.85, 0.42, 0.13];
+// Seconds for one step of the robot: slow, normal, fast. Slow enough that a child
+// can follow the robot and the line of the program that runs.
+const SPEEDS = [1.4, 0.7, 0.22];
 const SPEED_NAMES = ['Pomalu', 'Normálně', 'Rychle'];
 
 // Small examples for the "Robot umí" chips.

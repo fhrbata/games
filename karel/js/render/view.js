@@ -74,7 +74,7 @@ export class GameView {
     this.itemUpdates = [];
     this.items = new Map();          // "x,y" -> things on that cell
     this.pose = { x: 0, y: 0, rot: 0, lift: 0, scale: 1 };
-    this.stepTime = 0.42;
+    this.stepTime = 0.7;            // seconds for one step, set by the game screen
     this.runId = 0;
     this.time = 0;
     this.shake = 0;
