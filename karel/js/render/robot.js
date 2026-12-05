@@ -6,16 +6,20 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TAU, glowSprite } from './util.js';
+import { bevel, detail, seg } from './quality.js';
+import { markGlow, rimmed } from './glow.js';
 
 const EYE = '#63f1ff';
 
-// Draws the face on the visor. Canvas is 256 x 128.
-function drawFace(c, mood, look) {
+// Draws the face on the visor. The drawing is 256 x 128 units. k = canvas pixels
+// per unit (the canvas is bigger at a higher graphics quality).
+function drawFace(c, mood, look, k) {
+  c.setTransform(k, 0, 0, k, 0, 0);
   c.clearRect(0, 0, 256, 128);
   c.fillStyle = EYE;
   c.strokeStyle = EYE;
   c.shadowColor = EYE;
-  c.shadowBlur = 14;
+  c.shadowBlur = 14 * k;
   c.lineCap = 'round';
   c.lineJoin = 'round';
   const lx = 78 + look * 16, rx = 178 + look * 16, y = 60;
@@ -68,10 +72,10 @@ export class RobotModel {
     this.body = new THREE.Group();
     this.root.add(this.body);
 
-    const white = new THREE.MeshStandardMaterial({ color: '#f6f8fc', roughness: 0.32, metalness: 0.05 });
+    const white = rimmed(new THREE.MeshStandardMaterial({ color: '#f6f8fc', roughness: 0.32, metalness: 0.05 }));
     const grey = new THREE.MeshStandardMaterial({ color: '#8f99b3', roughness: 0.5, metalness: 0.3 });
     const dark = new THREE.MeshStandardMaterial({ color: '#272c3a', roughness: 0.85 });
-    this.accent = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05 });
+    this.accent = rimmed(new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.05 }));
     this.accentGlow = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.4 });
 
     const add = (parent, geometry, material, x, y, z) => {
@@ -86,45 +90,47 @@ export class RobotModel {
     this.wheels = [];
     for (const side of [-1, 1]) {
       const wheel = new THREE.Group();
-      const tyre = add(wheel, new THREE.CylinderGeometry(0.16, 0.16, 0.1, 22), dark, 0, 0, 0);
+      const tyre = add(wheel, new THREE.CylinderGeometry(0.16, 0.16, 0.1, seg(22)), dark, 0, 0, 0);
       tyre.rotation.z = Math.PI / 2;
-      const hub = add(wheel, new THREE.CylinderGeometry(0.085, 0.085, 0.11, 6), this.accent, 0, 0, 0);
+      const hub = add(wheel, new THREE.CylinderGeometry(0.085, 0.085, 0.11, detail.smooth ? seg(22) : 6), this.accent, 0, 0, 0);
       hub.rotation.z = Math.PI / 2;
       wheel.position.set(side * 0.26, 0.16, 0.02);
       this.body.add(wheel);
       this.wheels.push(wheel);
     }
-    add(this.body, new THREE.SphereGeometry(0.06, 12, 8), dark, 0, 0.06, 0.17);
+    add(this.body, new THREE.SphereGeometry(0.06, seg(12), seg(8)), dark, 0, 0.06, 0.17);
 
     // Body
-    add(this.body, new RoundedBoxGeometry(0.42, 0.34, 0.38, 4, 0.11), white, 0, 0.36, 0);
-    add(this.body, new RoundedBoxGeometry(0.24, 0.13, 0.04, 3, 0.02), this.accent, 0, 0.37, -0.185);
+    add(this.body, new RoundedBoxGeometry(0.42, 0.34, 0.38, bevel(4), 0.11), white, 0, 0.36, 0);
+    add(this.body, new RoundedBoxGeometry(0.24, 0.13, 0.04, bevel(3), 0.02), this.accent, 0, 0.37, -0.185);
     const lightMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
-    for (const lx of [-0.06, 0, 0.06]) add(this.body, new THREE.SphereGeometry(0.018, 8, 6), lightMat, lx, 0.37, -0.207).castShadow = false;
-    add(this.body, new THREE.CylinderGeometry(0.075, 0.09, 0.07, 14), grey, 0, 0.555, 0);
+    for (const lx of [-0.06, 0, 0.06]) add(this.body, new THREE.SphereGeometry(0.018, seg(8), seg(6)), lightMat, lx, 0.37, -0.207).castShadow = false;
+    add(this.body, new THREE.CylinderGeometry(0.075, 0.09, 0.07, seg(14)), grey, 0, 0.555, 0);
 
     // Head: turns a little on its own, so the robot can look around.
     this.head = new THREE.Group();
     this.head.position.y = 0.77;
     this.body.add(this.head);
-    add(this.head, new RoundedBoxGeometry(0.56, 0.37, 0.43, 4, 0.13), white, 0, 0, 0);
-    add(this.head, new RoundedBoxGeometry(0.45, 0.25, 0.06, 3, 0.03), new THREE.MeshStandardMaterial({ color: '#0e1320', roughness: 0.15, metalness: 0.3 }), 0, 0, -0.198);
+    add(this.head, new RoundedBoxGeometry(0.56, 0.37, 0.43, bevel(4), 0.13), white, 0, 0, 0);
+    add(this.head, new RoundedBoxGeometry(0.45, 0.25, 0.06, bevel(3), 0.03), new THREE.MeshStandardMaterial({ color: '#0e1320', roughness: 0.15, metalness: 0.3 }), 0, 0, -0.198);
     for (const side of [-1, 1]) {
-      const ear = add(this.head, new THREE.CylinderGeometry(0.075, 0.075, 0.06, 16), this.accent, side * 0.295, 0, 0);
+      const ear = add(this.head, new THREE.CylinderGeometry(0.075, 0.075, 0.06, seg(16)), this.accent, side * 0.295, 0, 0);
       ear.rotation.z = Math.PI / 2;
     }
-    add(this.head, new THREE.CylinderGeometry(0.013, 0.013, 0.16, 6), grey, 0, 0.26, 0);
-    this.bulb = add(this.head, new THREE.SphereGeometry(0.048, 14, 10), this.accentGlow, 0, 0.36, 0);
+    add(this.head, new THREE.CylinderGeometry(0.013, 0.013, 0.16, seg(6)), grey, 0, 0.26, 0);
+    this.bulb = add(this.head, new THREE.SphereGeometry(0.048, seg(14), seg(10)), this.accentGlow, 0, 0.36, 0);
     this.bulbGlow = glowSprite(color, 0.42, 0.75);
     this.bulbGlow.position.y = 0.36;
     this.head.add(this.bulbGlow);
 
     // Face
+    this.faceScale = Math.min(detail.texture, 2);
     this.faceCanvas = document.createElement('canvas');
-    this.faceCanvas.width = 256;
-    this.faceCanvas.height = 128;
+    this.faceCanvas.width = 256 * this.faceScale;
+    this.faceCanvas.height = 128 * this.faceScale;
     this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
     this.faceTexture.colorSpace = THREE.SRGBColorSpace;
+    this.faceTexture.anisotropy = detail.anisotropy;
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(0.42, 0.21),
       new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, toneMapped: false, depthWrite: false }),
@@ -137,8 +143,8 @@ export class RobotModel {
     this.arms = [];
     for (const side of [-1, 1]) {
       const arm = new THREE.Group();
-      add(arm, new THREE.CapsuleGeometry(0.04, 0.13, 4, 8), white, 0, -0.1, 0);
-      add(arm, new THREE.SphereGeometry(0.058, 12, 8), this.accent, 0, -0.21, 0);
+      add(arm, new THREE.CapsuleGeometry(0.04, 0.13, seg(4), seg(8)), white, 0, -0.1, 0);
+      add(arm, new THREE.SphereGeometry(0.058, seg(12), seg(8)), this.accent, 0, -0.21, 0);
       arm.position.set(side * 0.255, 0.47, 0);
       arm.rotation.z = side * 0.12;
       this.body.add(arm);
@@ -150,6 +156,7 @@ export class RobotModel {
     shape.moveTo(0, 0.16); shape.lineTo(0.15, -0.06); shape.lineTo(0.05, -0.06); shape.lineTo(0, 0.02); shape.lineTo(-0.05, -0.06); shape.lineTo(-0.15, -0.06);
     shape.closePath();
     this.arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false }));
+    this.arrow.material.userData.noGlow = true;
     this.arrow.rotation.x = -Math.PI / 2;
     this.arrow.position.set(0, 0.014, -0.53);
     this.root.add(this.arrow);
@@ -176,7 +183,7 @@ export class RobotModel {
     if (mood === this.mood && look === this.look) return;
     this.mood = mood;
     this.look = look;
-    drawFace(this.faceCanvas.getContext('2d'), mood, look);
+    drawFace(this.faceCanvas.getContext('2d'), mood, look, this.faceScale);
     this.faceTexture.needsUpdate = true;
   }
 

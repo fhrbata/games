@@ -6,7 +6,7 @@ const KEY = 'roboti-vyprava-v1';
 
 const fresh = () => ({
   robot: { name: 'Karel', color: '#ff8a3d' },
-  settings: { sound: true, speed: 1 },
+  settings: { sound: true, speed: 1, graphics: 'auto' }, // graphics: 'auto' or a quality 1..10
   levels: {},      // id -> { done, stars, commands, code }
   seen: {},        // things shown once: lessons, tips, stories
   started: false,  // the player went through the intro

@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { TAU } from './util.js';
+import { glowBoost } from './glow.js';
 
 const VERTEX = /* glsl */ `
 attribute vec3 aColor;
@@ -21,13 +22,14 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform float uSoft;
+uniform float uBoost;
 varying vec3 vColor;
 varying float vAlpha;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   float a = (1.0 - smoothstep(uSoft, 0.5, d)) * vAlpha;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(vColor, a);
+  gl_FragColor = vec4(vColor * uBoost, a);
   #include <colorspace_fragment>
 }`;
 
@@ -52,7 +54,7 @@ export class Particles {
     g.setDrawRange(0, 0);
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT,
-      uniforms: { uScale: { value: 600 }, uSoft: { value: additive ? 0.0 : 0.32 } },
+      uniforms: { uScale: { value: 600 }, uSoft: { value: additive ? 0.0 : 0.32 }, uBoost: additive ? glowBoost : { value: 1 } },
       transparent: true, depthWrite: false, toneMapped: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });

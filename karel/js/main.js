@@ -9,6 +9,7 @@
 //   #hriste          the free playground
 
 import { GameView } from './render/view.js';
+import { CLASSIC_QUALITY, autoQuality, deviceInfo, slowerLevel, toQuality } from './render/quality.js';
 import { Progress } from './game/progress.js';
 import { getLevel } from './game/levels.js';
 import { TitleScreen } from './ui/title-screen.js';
@@ -52,6 +53,37 @@ const app = {
     if (on) { sfx.unlock(); sfx.play('click'); }
   },
   toggleSound() { this.setSound(!this.progress.data.settings.sound); },
+
+  /** The graphics quality (1..10) for the saved setting. "auto" asks the device. */
+  graphicsQuality() {
+    const s = this.progress.data.settings;
+    const chosen = toQuality(s.graphics);
+    if (chosen) return chosen;
+    const best = autoQuality(deviceInfo(this.view.renderer));
+    const limit = toQuality(s.graphicsLimit);
+    return limit ? Math.min(best, limit) : best;
+  },
+
+  /** @param {'auto'|number} value  'auto' or a quality 1..10 */
+  setGraphics(value) {
+    const s = this.progress.data.settings;
+    s.graphics = toQuality(value) ?? 'auto';
+    delete s.graphicsLimit;
+    this.progress.save();
+    this.view.setQuality(this.graphicsQuality());
+  },
+
+  // With "auto", a game that runs too slowly gets a lower quality. The limit is saved.
+  onSlowGraphics() {
+    const s = this.progress.data.settings;
+    if (toQuality(s.graphics)) return;
+    const watch = this.view.frameWatch;
+    const lower = slowerLevel(this.view.quality, watch.average, watch.slowMs);
+    if (!lower) return;
+    s.graphicsLimit = lower;
+    this.progress.save();
+    this.view.setQuality(lower);
+  },
 };
 
 // Reads the address and opens the matching screen.
@@ -75,12 +107,15 @@ function start() {
     app.progress.save();
   }
   try {
-    app.view = new GameView(document.getElementById('stage'));
+    const saved = app.progress.data.settings.graphics;
+    app.view = new GameView(document.getElementById('stage'), { quality: toQuality(saved) ?? CLASSIC_QUALITY });
   } catch (error) {
     boot.innerHTML = '<div class="boot-box"><h1>Tady hra nepoběží</h1><p>Tvůj prohlížeč neumí 3D grafiku (WebGL). Zkus jiný prohlížeč nebo jiný počítač.</p></div>';
     console.error(error);
     return;
   }
+  app.view.setQuality(app.graphicsQuality());
+  app.view.onSlow = () => app.onSlowGraphics();
   sfx.setEnabled(app.progress.data.settings.sound);
   // Sound may start only after the first click or key press.
   const unlock = () => sfx.unlock();

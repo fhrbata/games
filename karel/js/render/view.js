@@ -6,26 +6,37 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Animator, ease, lerp } from './anim.js';
 import { THEMES, ITEM_COLORS } from './themes.js';
-import { buildLiquid } from './liquid.js';
+import { buildLiquid, buildLiquidShadows } from './liquid.js';
+import { buildShoreField } from './shore.js';
 import { buildDecor } from './decor.js';
+import { buildLife } from './life.js';
+import { wind } from './wind.js';
+import { buildTileDetails } from './details.js';
 import { buildTile, buildShore, buildWall, buildCrystals, buildGoal, buildButton, buildGate, buildBridge, buildTeleport, buildColorPad } from './props.js';
 import { RobotModel } from './robot.js';
 import { Effects } from './fx.js';
-import { disposeTree, hashString, makeRng } from './util.js';
+import { blobMesh, disposeTree, hashString, makeRng } from './util.js';
+import { CLASSIC_QUALITY, FrameWatch, detail, setDetail, toQuality } from './quality.js';
+import { PostEffects } from './post.js';
+import { glowBoost, markGlow, rimStrength } from './glow.js';
 import { DIRS } from '../game/world.js';
 
 const CAMERA_FOV = 34;
 const CAMERA_AZIMUTH = 0.42;  // radians, turned a little to the right
 const CAMERA_POLAR = 0.78;    // radians from straight above
+// With envLight, this part of the sky light comes from an environment map.
+const ENV_SHARE = 0.6;
 
 export class GameView {
-  /** @param {HTMLElement} container  the canvas is added into it */
-  constructor(container) {
+  /**
+   * @param {HTMLElement} container  the canvas is added into it
+   * @param {{quality?: number}} options  quality 1..10, see quality.js
+   */
+  constructor(container, { quality = CLASSIC_QUALITY } = {}) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    setDetail(quality, this.renderer.capabilities.getMaxAnisotropy());
     this.renderer.setClearColor(0x000000, 0);
-    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'scene-canvas';
@@ -45,8 +56,6 @@ export class GameView {
 
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
     this.sun = new THREE.DirectionalLight(0xffffff, 2);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.hemi, this.sun, this.sun.target);
@@ -56,7 +65,11 @@ export class GameView {
     this.scene.add(this.staticGroup, this.itemGroup);
 
     this.robot = new RobotModel();
+    this.robotDetail = detail.level;  // the quality the robot was built with
+    markGlow(this.robot.root);
     this.scene.add(this.robot.root);
+    this.robotBlob = blobMesh(0.8, 0.3);
+    this.scene.add(this.robotBlob);
     this.fx = new Effects();
     this.scene.add(...this.fx.objects);
 
@@ -79,6 +92,9 @@ export class GameView {
     this.onFrame = () => {};  // called after every drawn frame
     this.autoRotate = false;
     this.shiftX = 0;          // moves the picture to the right by this many px
+    this.envMaps = new Map(); // theme -> environment map
+    this.frameWatch = new FrameWatch();
+    this.onSlow = () => {};   // called when the game runs too slowly for the quality
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -86,16 +102,158 @@ export class GameView {
     this.frame = this.frame.bind(this);
     this.last = 0;
     this.running = false;
+    this.applyQuality();
   }
 
   // ───────────────────────────── setup ─────────────────────────────
 
-  start() { if (!this.running) { this.running = true; this.last = 0; this.renderer.setAnimationLoop(this.frame); } }
+  start() { if (!this.running) { this.running = true; this.last = 0; this.frameWatch.reset(); this.renderer.setAnimationLoop(this.frame); } }
   stop() { this.running = false; this.renderer.setAnimationLoop(null); }
 
   setRobotColor(color) { this.robot.setColor(color); }
   /** @param {number} seconds  time of one robot step */
   setSpeed(seconds) { this.stepTime = seconds; }
+
+  /** The graphics quality now, 1..10. */
+  get quality() { return detail.level; }
+
+  /**
+   * Changes the graphics quality. The level is built again at once, unless the
+   * robot is moving: then the shapes change when the next level is built.
+   * @param {number} level  1..10
+   */
+  setQuality(level) {
+    const q = toQuality(level) ?? CLASSIC_QUALITY;
+    if (q === detail.level) return;
+    setDetail(q, this.renderer.capabilities.getMaxAnisotropy());
+    this.applyQuality();
+    this.reload();
+  }
+
+  // Builds the level again in the same state, without the intro. The camera stays.
+  reload() {
+    if (!this.world || this.anim.tweens.size || this.introAnim.tweens.size) return;
+    const position = this.camera.position.clone(), target = this.controls.target.clone(), moved = this.userMovedCamera;
+    this.load(this.world, { ...this.loadOptions, intro: false });
+    if (!moved) return;
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
+    this.userMovedCamera = true;
+    this.controls.update();
+  }
+
+  applyQuality() {
+    const q = detail;
+    const [min, max] = q.pixelRatio;
+    this.renderer.setPixelRatio(Math.min(max, Math.max(min, window.devicePixelRatio || 1)));
+    this.renderer.shadowMap.enabled = q.shadows;
+    this.sun.castShadow = q.shadows;
+    const shadow = this.sun.shadow;
+    shadow.radius = q.shadowSoftness;
+    if (shadow.mapSize.x !== q.shadowMap) {
+      shadow.mapSize.set(q.shadowMap, q.shadowMap);
+      if (shadow.map) { shadow.map.depthTexture?.dispose(); shadow.map.dispose(); shadow.map = null; }
+    }
+    // The effects need a picture with light brighter than white (half float).
+    const ext = this.renderer.extensions;
+    const post = q.post && (ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float'));
+    if (post && !this.post) this.post = new PostEffects(this.renderer, this.scene, this.camera);
+    if (!post && this.post) { this.post.dispose(); this.post = null; }
+    this.post?.configure(q);
+    // Without the bloom, brighter glows would only turn white.
+    glowBoost.value = this.post ? q.glow : 1;
+    rimStrength.value = q.rim;
+    wind.strength.value = q.wind ? 1 : 0;
+    this.applyLight();
+    this.applyBackground();
+    this.fitShadow();
+    // The materials are compiled for one setup of lights and shadows.
+    this.scene.traverse((o) => { for (const m of [o.material ?? []].flat()) m.needsUpdate = true; });
+    this.frameWatch.reset();
+    this.resize();
+  }
+
+  // The light from the sky. With envLight a part of it comes from an environment
+  // map of the same colors: the light stays about the same, and smooth things
+  // get soft reflections of the sky.
+  applyLight() {
+    const theme = this.theme;
+    const share = detail.envLight ? ENV_SHARE : 0;
+    this.hemi.color.set(theme.hemi.sky);
+    this.hemi.groundColor.set(theme.hemi.ground);
+    this.hemi.intensity = theme.hemi.intensity * (1 - share);
+    this.scene.environment = share ? this.envMap(theme) : null;
+    // An environment map gives PI times more light than a hemisphere light of the same color.
+    this.scene.environmentIntensity = theme.hemi.intensity * share / Math.PI;
+  }
+
+  // The sky behind the scene: a CSS gradient behind the see-through canvas. The
+  // effects need a picture without holes, so then the scene draws the gradient itself.
+  applyBackground() {
+    const [top, mid, low] = this.theme.sky;
+    this.container.style.background = `linear-gradient(${top}, ${mid} 55%, ${low})`;
+    if (!this.post) { this.scene.background = null; return; }
+    this.skyTextures ??= new Map();
+    let texture = this.skyTextures.get(this.theme);
+    if (!texture) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 4;
+      canvas.height = 512;
+      const c = canvas.getContext('2d');
+      const g = c.createLinearGradient(0, 0, 0, 512);
+      g.addColorStop(0, top);
+      g.addColorStop(0.55, mid);
+      g.addColorStop(1, low);
+      c.fillStyle = g;
+      c.fillRect(0, 0, 4, 512);
+      texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      this.skyTextures.set(this.theme, texture);
+    }
+    this.scene.background = texture;
+  }
+
+  // An environment map with the colors of the sky light: the sky above, the ground below.
+  envMap(theme) {
+    let target = this.envMaps.get(theme);
+    if (!target) {
+      const geometry = new THREE.SphereGeometry(1, 64, 32);
+      const pos = geometry.attributes.position;
+      const sky = new THREE.Color(theme.hemi.sky), ground = new THREE.Color(theme.hemi.ground), c = new THREE.Color();
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) c.copy(ground).lerp(sky, THREE.MathUtils.smoothstep(pos.getY(i), -0.15, 0.15)).toArray(colors, i * 3);
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+      const scene = new THREE.Scene();
+      scene.add(new THREE.Mesh(geometry, material));
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      target = pmrem.fromScene(scene, 0.02);
+      pmrem.dispose();
+      geometry.dispose();
+      material.dispose();
+      this.envMaps.set(theme, target);
+    }
+    return target.texture;
+  }
+
+  // The shadow map covers the level and, at a higher quality, the scenery around it.
+  fitShadow() {
+    const reach = Math.max(this.layout.w, this.layout.h) / 2 + Math.max(1, detail.shadowReach);
+    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 80 });
+    this.sun.shadow.camera.updateProjectionMatrix();
+  }
+
+  // The robot is built once. A new quality needs a new robot.
+  rebuildRobot() {
+    const old = this.robot;
+    this.robot = new RobotModel({ color: old.accent.color.getStyle() });
+    this.robotDetail = detail.level;
+    markGlow(this.robot.root);
+    this.scene.remove(old.root);
+    disposeTree(old.root);
+    old.faceTexture.dispose();
+    this.scene.add(this.robot.root);
+  }
 
   px(x) { return x - (this.layout.w - 1) / 2; }
   pz(y) { return y - (this.layout.h - 1) / 2; }
@@ -117,6 +275,7 @@ export class GameView {
     if (this.shiftX) this.camera.setViewOffset(w, h, -this.shiftX, 0, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+    this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.fx.setViewport(h * this.renderer.getPixelRatio(), CAMERA_FOV);
     if (this.world && !this.userMovedCamera) this.fitCamera();
   }
@@ -127,7 +286,9 @@ export class GameView {
    * @param {{themeId: string, seed?: string, goalKind?: string, intro?: boolean}} options
    */
   load(world, { themeId, seed = 'x', goalKind = 'portal', intro = true } = {}) {
+    this.loadOptions = { themeId, seed, goalKind };
     this.runId++;
+    this.frameWatch.reset();
     this.anim.clear();
     this.introAnim.clear();
     this.itemGroup.scale.setScalar(1);
@@ -143,24 +304,22 @@ export class GameView {
     this.layout = { w: world.w, h: world.h, halfW: world.w / 2, halfH: world.h / 2, cells: [] };
     this.layout.cells = cells.map((c) => [this.px(c.x), this.pz(c.y)]);
 
-    const [top, mid, low] = theme.sky;
-    this.container.style.background = `linear-gradient(${top}, ${mid} 55%, ${low})`;
-    this.hemi.color.set(theme.hemi.sky);
-    this.hemi.groundColor.set(theme.hemi.ground);
-    this.hemi.intensity = theme.hemi.intensity;
+    this.applyBackground();
+    this.applyLight();
     this.sun.color.set(theme.sun.color);
     this.sun.intensity = theme.sun.intensity;
     this.sun.position.set(...theme.sun.dir).normalize().multiplyScalar(30);
     this.sun.target.position.set(0, 0, 0);
-    const reach = Math.max(world.w, world.h) / 2 + 2.5;
-    Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 80 });
-    this.sun.shadow.camera.updateProjectionMatrix();
+    this.fitShadow();
+    if (this.robotDetail !== detail.level) this.rebuildRobot();
 
     const radius = Math.hypot(world.w, world.h) / 2;
+    let liquid = null;
     if (theme.liquid) {
-      const liquid = buildLiquid(theme, radius);
+      liquid = buildLiquid(theme, radius);
       this.staticGroup.add(liquid.mesh);
       this.updates.push(liquid.update);
+      if (detail.shadows && detail.liquidShadows) this.staticGroup.add(buildLiquidShadows(theme, radius));
     }
 
     const rng = makeRng(hashString(seed));
@@ -172,15 +331,36 @@ export class GameView {
       if (!c.bridge) cellGroup.add(buildTile(theme, c.x, c.y).object);
       if (c.wall) cellGroup.add(buildWall(theme, hashString(`${seed}:${c.x}:${c.y}`)).object);
       // The foam around the tile is a part of the cell, so it appears together with the tile.
-      if (theme.liquid && !c.bridge) cellGroup.add(buildShore(theme).object);
+      // The water with waves makes its own foam.
+      if (theme.liquid && !c.bridge && !liquid.waves) cellGroup.add(buildShore(theme).object);
+      if (detail.extras && !c.bridge) {
+        const open = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => !world.cell(c.x + dx, c.y + dy) || world.cell(c.x + dx, c.y + dy).bridge);
+        const top = !c.wall && !c.gate && !c.color;
+        const details = buildTileDetails(theme, `${seed}:${c.x}:${c.y}:details`, { top, open });
+        if (details) cellGroup.add(details);
+      }
       this.staticGroup.add(cellGroup);
       this.introParts.push({ object: cellGroup, delay: Math.hypot(c.x - start.x, c.y - start.y) * 0.035 });
     }
 
-    const decor = buildDecor(theme, this.layout, rng);
+    const decor = buildDecor(theme, this.layout, rng, makeRng(hashString(`${seed}:extra`)));
     this.staticGroup.add(decor.object);
     this.updates.push(...decor.updates);
 
+    // The water needs to know where the land is. Before the intro: it moves the tiles.
+    this.shore?.dispose();
+    this.shore = null;
+    if (liquid?.waves) {
+      this.shore = buildShoreField(this.renderer, [this.staticGroup], Math.max(this.layout.halfW, this.layout.halfH) + 10, theme.liquid.level);
+      liquid.setShore(this.shore);
+    }
+    if (detail.life) {
+      const life = buildLife(theme, this.layout, makeRng(hashString(`${seed}:life`)), { fx: this.fx, shore: this.shore, camera: this.camera });
+      this.staticGroup.add(life.object);
+      this.updates.push(life.update);
+    }
+
+    markGlow(this.staticGroup);
     this.userMovedCamera = false;
     this.buildItems();
     this.placeRobot();
@@ -220,6 +400,7 @@ export class GameView {
       }
       this.items.set(`${c.x},${c.y}`, here);
     }
+    markGlow(this.itemGroup);
   }
 
   itemsAt(x, y) { return this.items.get(`${x},${y}`) ?? {}; }
@@ -244,6 +425,12 @@ export class GameView {
     this.robot.root.rotation.y = p.rot;
     this.robot.root.scale.setScalar(p.scale);
     this.robot.arrow.visible = p.lift < 0.02 && p.scale > 0.9;
+    // A soft dark spot on the floor under the robot. It fades when the robot jumps.
+    const blob = this.robotBlob;
+    blob.visible = detail.blob && Boolean(this.world?.cell(Math.round(p.x), Math.round(p.y))) && p.lift > -0.05;
+    blob.position.set(this.px(p.x), 0.012, this.pz(p.y));
+    blob.scale.setScalar(p.scale * (1 + Math.max(0, p.lift) * 0.4));
+    blob.material.opacity = (detail.shadows ? 0.3 : 0.45) * Math.max(0, 1 - Math.max(0, p.lift) / 1.2);
   }
 
   /**
@@ -351,17 +538,20 @@ export class GameView {
 
   frame(ms) {
     const dt = this.last ? Math.min(0.05, (ms - this.last) / 1000) : 0.016;
+    if (this.last && this.frameWatch.add(ms - this.last)) this.onSlow();
     this.last = ms;
     this.time += dt;
     const time = this.time;
     this.introAnim.update(dt);
     this.anim.update(dt);
-    for (const fn of this.updates) fn(time);
+    wind.time.value = time;
+    for (const fn of this.updates) fn(time, dt);
     for (const fn of this.itemUpdates) fn(time);
     this.robot.update(time);
     if (this.goal && !this.goal.isLocked() && Math.random() < dt * 9) {
       this.fx.rise(this.px(this.goal.cell.x), 0.1, this.pz(this.goal.cell.y), ITEM_COLORS.goal, 1);
     }
+    if (detail.life && Math.random() < dt * 2.5) this.twinkle();
     this.fx.weather(this.theme.ambient, dt, Math.max(this.layout.halfW, this.layout.halfH) + 4);
     this.fx.update(dt);
 
@@ -379,8 +569,29 @@ export class GameView {
     } else this.shakeOffset.set(0, 0, 0);
     this.camera.position.add(this.shakeOffset);
 
-    this.renderer.render(this.scene, this.camera);
+    if (!this.robot.root.visible) this.robotBlob.visible = false;
+    this.draw(dt);
     this.onFrame();
+  }
+
+  // A tiny flash of light on a random crystal.
+  twinkle() {
+    const piles = [...this.items.values()].map((here) => here.crystals).filter((c) => c?.meshes.length);
+    if (!piles.length) return;
+    const pile = piles[Math.floor(Math.random() * piles.length)];
+    const mesh = pile.meshes[Math.floor(Math.random() * pile.meshes.length)];
+    const p = mesh.getWorldPosition(new THREE.Vector3());
+    const s = mesh.scale.x * 0.25;
+    this.fx.glow.emit({
+      x: p.x + (Math.random() - 0.5) * s, y: p.y + (Math.random() - 0.3) * s * 1.5, z: p.z + (Math.random() - 0.5) * s,
+      color: '#ffffff', size: 0.16, life: 0.45, fadeIn: 0.15, shrink: true,
+    });
+  }
+
+  /** Draws one picture, with the effects when they are on. */
+  draw(dt = 0.016) {
+    if (this.post) this.post.render(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   // ───────────────────────────── animations of commands ─────────────────────────────
@@ -797,6 +1008,8 @@ export class GameView {
   dispose() {
     this.stop();
     this.resizeObserver.disconnect();
+    this.post?.dispose();
+    this.shore?.dispose();
     disposeTree(this.scene);
     this.renderer.dispose();
     this.canvas.remove();

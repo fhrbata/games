@@ -5,7 +5,7 @@ The goal of every level is to get the robot from the start to the goal.
 It is based on the idea of Robot Karel, but it is a game with levels, stars and a story.
 
 - 35 levels in 5 worlds (meadow, desert, ice, volcano, space)
-- 3D view made with three.js
+- 3D view made with three.js, with 10 levels of graphics quality
 - a code editor with syntax colors, auto indent, word completion and Czech error messages
 - a handbook of the language inside the game (button "Příručka"), with animated examples
 - a guided tutorial in the first level and a lesson card for every new word
@@ -29,6 +29,27 @@ JavaScript modules on `file://` addresses. The page shows this instruction then.
 The game needs a browser with WebGL and import maps: Firefox 108+, Chrome 89+, Safari 16.4+.
 It was tested in Firefox 157 and Chrome 158 on Linux. It is made for a computer with
 a keyboard and a mouse, not for phones.
+
+## Graphics quality
+
+The settings on the map ("Nastavení") have the graphics quality from 1 (fastest)
+to 10 (most beautiful). "Automaticky" (the default) picks a level from what the
+browser tells about the device, and lowers it when the game runs slowly.
+
+| Level | What it adds |
+| --- | --- |
+| 1 | smaller picture, no shadows |
+| 2 | full size picture |
+| 3 | shadows |
+| 4 | sharper picture, bigger shadow map: the look of the first version |
+| 5 | light from the sky, shadows, foam and waves on the water |
+| 6 | grass, flowers and icicles on the tiles, more scenery, wind, animals |
+| 7 | glow around lamps, portals, crystals and lava |
+| 8 | smooth shapes instead of flat faces, soft shadows in corners, light rim on the robot |
+| 9 | even rounder shapes, sharper textures, big soft shadows |
+| 10 | everything at full resolution |
+
+The levels are in `js/render/quality.js`.
 
 ## The language
 
@@ -94,7 +115,12 @@ js/game/              the game without graphics
   texts.js              Czech texts for failed runs
 js/render/            3D graphics (three.js)
   view.js               scene, camera, animations of commands
-  robot.js props.js decor.js liquid.js fx.js themes.js anim.js util.js
+  quality.js            the 10 levels of graphics quality
+  post.js glow.js       glow and soft shadows on the whole picture (quality 7+)
+  shore.js              where the land is, for the foam on the water
+  life.js wind.js       animals, and grass that moves (quality 6+)
+  smooth.js             smooth shapes instead of the low-poly ones (quality 8+)
+  robot.js props.js decor.js details.js liquid.js fx.js themes.js anim.js util.js
 js/ui/                screens and widgets
   title-screen.js map-screen.js game-screen.js
   editor.js             the code editor

@@ -7,6 +7,7 @@ import { openManual } from './manual.js';
 import { openEnding } from './ending.js';
 import { worldArt } from './art.js';
 import { sfx } from '../audio.js';
+import { MAX_QUALITY, MIN_QUALITY, toQuality } from '../render/quality.js';
 
 export class MapScreen {
   constructor(app) { this.app = app; }
@@ -91,17 +92,41 @@ export class MapScreen {
 
   async openSettings() {
     const p = this.app.progress;
+    const auto = !toQuality(p.data.settings.graphics);
+    const quality = this.app.view.quality;
+    const levels = Array.from({ length: MAX_QUALITY - MIN_QUALITY + 1 }, (_, i) => MIN_QUALITY + i);
     const body = el(`
       <div class="settings">
         <label class="switch-row"><input type="checkbox" data-set="sound" ${p.data.settings.sound ? 'checked' : ''}><span>Zvuky</span></label>
+        <div class="choice-row">
+          <span id="graphics-label">Grafika</span>
+          <label class="switch-row"><input type="checkbox" data-set="graphics-auto" ${auto ? 'checked' : ''}><span>Automaticky</span></label>
+          <div class="choice levels" role="radiogroup" aria-labelledby="graphics-label">
+            ${levels.map((n) => `<label><input type="radio" name="graphics" value="${n}" data-set="graphics" ${n === quality ? 'checked' : ''}><span>${n}</span></label>`).join('')}
+          </div>
+          <small class="choice-note" data-graphics-note></small>
+        </div>
         <label class="switch-row"><input type="checkbox" data-set="unlock" ${p.data.unlockAll ? 'checked' : ''}><span>Odemknout všechny úrovně <small>(pro rodiče)</small></span></label>
         <hr>
         <button class="btn small red" data-set="reset">${icons.trash}<span>Smazat celý postup</span></button>
       </div>`);
+    const note = body.querySelector('[data-graphics-note]');
+    const autoSwitch = body.querySelector('[data-set="graphics-auto"]');
+    const showNote = () => {
+      const q = this.app.view.quality;
+      for (const input of body.querySelectorAll('[data-set="graphics"]')) input.checked = Number(input.value) === q;
+      autoSwitch.checked = !toQuality(p.data.settings.graphics);
+      note.textContent = autoSwitch.checked
+        ? `Hra vybrala ${q}. Sama ji sníží, když se trhá.`
+        : '1 je nejrychlejší, 10 nejkrásnější. Když se hra trhá, zkus nižší číslo.';
+    };
+    showNote();
     const modal = openModal({ title: 'Nastavení', body, buttons: [{ label: 'Hotovo', kind: 'green', value: true, autofocus: true }] });
     body.addEventListener('change', (e) => {
       const key = e.target.dataset.set;
       if (key === 'sound') this.app.setSound(e.target.checked);
+      if (key === 'graphics') { this.app.setGraphics(Number(e.target.value)); showNote(); }
+      if (key === 'graphics-auto') { this.app.setGraphics(e.target.checked ? 'auto' : this.app.view.quality); showNote(); }
       if (key === 'unlock') { p.data.unlockAll = e.target.checked; p.save(); }
     });
     body.querySelector('[data-set="reset"]').addEventListener('click', async () => {
