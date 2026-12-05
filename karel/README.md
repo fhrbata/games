@@ -47,7 +47,7 @@ browser tells about the device, and lowers it when the game runs slowly.
 | 7 | glow around lamps, portals, crystals and lava |
 | 8 | smooth shapes instead of flat faces, soft shadows in corners, light rim on the robot |
 | 9 | even rounder shapes, sharper textures, big soft shadows |
-| 10 | everything at full resolution |
+| 10 | the roundest shapes |
 
 The levels are in `js/render/quality.js`.
 

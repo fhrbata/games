@@ -16,7 +16,7 @@ import { buildTile, buildShore, buildWall, buildCrystals, buildGoal, buildButton
 import { RobotModel } from './robot.js';
 import { Effects } from './fx.js';
 import { blobMesh, disposeTree, hashString, makeRng } from './util.js';
-import { CLASSIC_QUALITY, FrameWatch, detail, setDetail, toQuality } from './quality.js';
+import { CLASSIC_QUALITY, FrameWatch, detail, preset, setDetail, toQuality } from './quality.js';
 import { PostEffects } from './post.js';
 import { glowBoost, markGlow, rimStrength } from './glow.js';
 import { DIRS } from '../game/world.js';
@@ -34,13 +34,8 @@ export class GameView {
    */
   constructor(container, { quality = CLASSIC_QUALITY } = {}) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.makeRenderer(!preset(quality).post);
     setDetail(quality, this.renderer.capabilities.getMaxAnisotropy());
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.canvas = this.renderer.domElement;
-    this.canvas.className = 'scene-canvas';
-    container.appendChild(this.canvas);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 400);
@@ -85,6 +80,8 @@ export class GameView {
     this.shake = 0;
     this.shakeOffset = new THREE.Vector3();
     this.world = null;
+    this.liquid = null;       // the water of the level, from liquid.js
+    this.shore = null;        // where the land is, for the water (shore.js)
     this.theme = THEMES.louka;
     this.layout = { w: 1, h: 1, halfW: 0.5, halfH: 0.5, cells: [] };
     this.goal = null;
@@ -142,8 +139,60 @@ export class GameView {
     this.controls.update();
   }
 
+  /**
+   * Makes the renderer and its canvas. The canvas smooths the edges itself only
+   * without the effects: with them, the first buffer of the effects does it, and
+   * a second smoothed buffer would only cost time and memory. This can be set only
+   * when a renderer is made, so a change makes a new one. Everything that the old
+   * renderer drew on the GPU is made again: the effects, the shadow map, the
+   * environment maps and the land texture of the water.
+   */
+  makeRenderer(antialias) {
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias, alpha: true, powerPreference: 'high-performance' });
+    } catch (error) {
+      if (!this.renderer) throw error; // no WebGL at all: main.js tells the player
+      console.warn('The renderer could not be made again, the old one stays.', error);
+      return;
+    }
+    renderer.setClearColor(0x000000, 0);
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.domElement.className = 'scene-canvas';
+    const old = this.renderer;
+    this.renderer = renderer;
+    this.canvas = renderer.domElement;
+    this.antialias = antialias;
+    if (!old) {
+      this.container.appendChild(this.canvas);
+      return;
+    }
+    // Free what the old renderer made, while it still works.
+    old.setAnimationLoop(null);
+    this.post?.dispose();
+    this.post = null;
+    const shadow = this.sun.shadow;
+    if (shadow.map) { shadow.map.depthTexture?.dispose(); shadow.map.dispose(); shadow.map = null; }
+    for (const target of this.envMaps.values()) target.dispose();
+    this.envMaps.clear();
+    this.shore?.dispose();
+    this.shore = null;
+    old.domElement.replaceWith(this.canvas);
+    this.controls.disconnect();
+    this.controls.connect(this.canvas);
+    old.dispose();
+    old.forceContextLoss();
+    if (this.running) renderer.setAnimationLoop(this.frame);
+    // During the intro the tiles are not in place: the next build makes it.
+    if (!this.introAnim.tweens.size) this.buildShore();
+  }
+
   applyQuality() {
     const q = detail;
+    // The effects need a picture with light brighter than white (half float).
+    const ext = this.renderer.extensions;
+    const post = q.post && (ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float'));
+    if (this.antialias === post) this.makeRenderer(!post);
     const [min, max] = q.pixelRatio;
     this.renderer.setPixelRatio(Math.min(max, Math.max(min, window.devicePixelRatio || 1)));
     this.renderer.shadowMap.enabled = q.shadows;
@@ -154,9 +203,6 @@ export class GameView {
       shadow.mapSize.set(q.shadowMap, q.shadowMap);
       if (shadow.map) { shadow.map.depthTexture?.dispose(); shadow.map.dispose(); shadow.map = null; }
     }
-    // The effects need a picture with light brighter than white (half float).
-    const ext = this.renderer.extensions;
-    const post = q.post && (ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float'));
     if (post && !this.post) this.post = new PostEffects(this.renderer, this.scene, this.camera);
     if (!post && this.post) { this.post.dispose(); this.post = null; }
     this.post?.configure(q);
@@ -241,6 +287,15 @@ export class GameView {
     const reach = Math.max(this.layout.w, this.layout.h) / 2 + Math.max(1, detail.shadowReach);
     Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 80 });
     this.sun.shadow.camera.updateProjectionMatrix();
+  }
+
+  // The land texture of the water (shore.js), drawn by the current renderer.
+  buildShore() {
+    this.shore?.dispose();
+    this.shore = null;
+    if (!this.liquid?.waves) return;
+    this.shore = buildShoreField(this.renderer, [this.staticGroup], Math.max(this.layout.halfW, this.layout.halfH) + 10, this.theme.liquid.level);
+    this.liquid.setShore(this.shore);
   }
 
   // The robot is built once. A new quality needs a new robot.
@@ -348,12 +403,8 @@ export class GameView {
     this.updates.push(...decor.updates);
 
     // The water needs to know where the land is. Before the intro: it moves the tiles.
-    this.shore?.dispose();
-    this.shore = null;
-    if (liquid?.waves) {
-      this.shore = buildShoreField(this.renderer, [this.staticGroup], Math.max(this.layout.halfW, this.layout.halfH) + 10, theme.liquid.level);
-      liquid.setShore(this.shore);
-    }
+    this.liquid = liquid;
+    this.buildShore();
     if (detail.life) {
       const life = buildLife(theme, this.layout, makeRng(hashString(`${seed}:life`)), { fx: this.fx, shore: this.shore, camera: this.camera });
       this.staticGroup.add(life.object);

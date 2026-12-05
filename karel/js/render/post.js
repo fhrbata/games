@@ -15,7 +15,8 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 // GTAO draws the normals of the scene to find the corners. Glows, beams, foam and
 // other things that do not write depth must not darken anything, so they are
-// hidden for that drawing. GTAO can run at a lower resolution: its shadows are soft anyway.
+// hidden for that drawing. GTAO runs at half resolution: its shadows are soft anyway,
+// and it does 4 times less work.
 class ContactShadowPass extends GTAOPass {
   scale = 0.5;
 
@@ -32,14 +33,7 @@ class ContactShadowPass extends GTAOPass {
   }
 
   setSize(width, height) {
-    this.fullSize = [width, height];
     super.setSize(Math.max(1, Math.round(width * this.scale)), Math.max(1, Math.round(height * this.scale)));
-  }
-
-  setScale(scale) {
-    if (scale === this.scale) return;
-    this.scale = scale;
-    if (this.fullSize) this.setSize(...this.fullSize);
   }
 }
 
@@ -104,7 +98,6 @@ export class PostEffects {
   /** @param {object} q  the quality, see quality.js */
   configure(q) {
     this.ao.enabled = q.ao;
-    this.ao.setScale(q.aoScale);
   }
 
   setSize(width, height, pixelRatio) {

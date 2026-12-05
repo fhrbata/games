@@ -11,7 +11,7 @@
 //    8  smooth shapes instead of flat faces (smooth.js), soft shadows in corners
 //       (ambient occlusion), light rim on the robot
 //    9  even rounder shapes, sharper textures, big soft shadows that reach the scenery
-//   10  everything at full resolution
+//   10  the roundest shapes
 //
 // The player chooses the level in the settings. "auto" (the default) picks it from
 // what the device tells about itself, and lowers it when the game runs slowly.
@@ -35,8 +35,9 @@ export function preset(level) {
   const q = toQuality(level) ?? CLASSIC_QUALITY;
   return {
     level: q,
-    // [min, max]: the pixel ratio of the screen is kept in this range
-    pixelRatio: q === 1 ? [0.75, 0.75] : q === 2 ? [1, 1] : q === 3 ? [1, 1.5] : q <= 8 ? [1, 2] : q === 9 ? [1.25, 2] : [1.5, 2],
+    // [min, max]: the pixel ratio of the screen is kept in this range. A min above 1 would
+    // draw more pixels than the screen has: much slower, and it shows very little.
+    pixelRatio: q === 1 ? [0.75, 0.75] : q === 2 ? [1, 1] : q === 3 ? [1, 1.5] : [1, 2],
     shadows: q >= 3,
     shadowMap: q >= 9 ? 4096 : q >= 4 ? 2048 : 1024,  // size of the shadow map in pixels
     shadowSoftness: q >= 9 ? 2.5 : q >= 6 ? 1.6 : 1,  // blur of the shadow edge, in shadow map pixels
@@ -55,7 +56,6 @@ export function preset(level) {
     post: q >= 7,            // effects on the whole picture: bloom, tone mapping, colors (post.js)
     glow: q >= 7 ? 2.6 : 1,  // glowing things are this many times brighter, for the bloom
     ao: q >= 8,              // soft shadows in corners (ambient occlusion)
-    aoScale: q >= 10 ? 1 : 0.5, // resolution of the ambient occlusion
     rim: q >= 8 ? 0.4 : 0,   // light rim on the robot
   };
 }

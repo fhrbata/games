@@ -18,7 +18,7 @@ test('each level has everything of the level below it', () => {
       if (key === 'level' || key === 'blob') continue;
       if (typeof value === 'boolean') assert.ok(!value || higher[key], `${key} turns off at level ${q}`);
       else if (Array.isArray(value)) value.forEach((v, i) => assert.ok(higher[key][i] >= v, `${key}[${i}] goes down at level ${q}`));
-      else if (key !== 'aoScale') assert.ok(higher[key] >= value, `${key} goes down at level ${q}`);
+      else assert.ok(higher[key] >= value, `${key} goes down at level ${q}`);
     }
   }
 });
@@ -32,6 +32,10 @@ test('the classic level looks like the first version of the game', () => {
   assert.equal(q.bevel, 0);
   assert.equal(q.texture, 1);
   for (const key of ['blob', 'envLight', 'waves', 'extras', 'wind', 'life', 'post', 'ao']) assert.equal(q[key], false, key);
+});
+
+test('no level draws more pixels than the screen has', () => {
+  for (let q = MIN_QUALITY; q <= MAX_QUALITY; q++) assert.ok(preset(q).pixelRatio[0] <= 1, `level ${q}`);
 });
 
 test('an unknown level gives the classic level', () => {
